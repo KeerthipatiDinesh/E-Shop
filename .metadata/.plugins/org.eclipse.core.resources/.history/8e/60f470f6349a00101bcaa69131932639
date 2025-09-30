@@ -1,0 +1,54 @@
+package com.authservice.service;
+
+import com.authservice.dto.Response;
+import com.authservice.dto.ResponseStatus;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.stereotype.Service;
+
+import java.time.Duration;
+import java.util.Map;
+import java.util.Random;
+
+@Service
+public class EmailOtpService {
+
+    private final RedisTemplate<String, String> redis;
+    private final MailjetService mailjetService;
+
+    public EmailOtpService(RedisTemplate<String, String> redis, MailjetService mailjetService) {
+        this.redis = redis;
+        this.mailjetService = mailjetService;
+    }
+
+    public Response<Map<String, String>> sendOtp(String email, String type) {
+        String otp = String.valueOf(new Random().nextInt(900000) + 100000);
+        String sessionId = type + "-OTP-" + System.currentTimeMillis();
+
+        redis.opsForHash().put("OTP_SESSION:" + sessionId, "email", email);
+        redis.opsForHash().put("OTP_SESSION:" + sessionId, "otp", otp);
+        redis.opsForHash().put("OTP_SESSION:" + sessionId, "status", "PENDING");
+        redis.opsForHash().put("OTP_SESSION:" + sessionId, "type", type);
+        redis.expire("OTP_SESSION:" + sessionId, Duration.ofMinutes(5));
+
+        // ✅ send real OTP via Mailjet
+        mailjetService.sendOtp(email, otp);
+
+        return new Response<>(ResponseStatus.SUCCESS, "OTP sent successfully",
+                Map.of("sessionId", sessionId));
+    }
+
+    public Response<Void> verifyOtp(String sessionId, String otp) {
+        String key = "OTP_SESSION:" + sessionId;
+        String storedOtp = (String) redis.opsForHash().get(key, "otp");
+
+        if (storedOtp == null || !storedOtp.equals(otp)) {
+            throw new IllegalArgumentException("Invalid or expired OTP");
+        }
+
+        redis.opsForHash().put(key, "status", "VERIFIED");
+        redis.expire(key, Duration.ofMinutes(10));
+
+        return new Response<>(ResponseStatus.SUCCESS, "OTP verified successfully");
+    }
+}
+

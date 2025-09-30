@@ -1,0 +1,57 @@
+package com.authservice.controller;
+
+
+import com.authservice.dto.RegisterRequest;
+import com.authservice.dto.Response;
+import com.authservice.dto.ResponseStatus;
+import com.authservice.entity.User;
+import com.authservice.service.EmailOtpService;
+import com.authservice.service.RegistrationService;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
+
+@RestController
+@RequestMapping("/auth/register")
+public class RegisterController {
+
+    private final EmailOtpService otpService;
+    private final RegistrationService registrationService;
+
+    public RegisterController(EmailOtpService otpService, RegistrationService registrationService) {
+        this.otpService = otpService;
+        this.registrationService = registrationService;
+    }
+
+    @PostMapping("/send-otp")
+    public Response<Map<String, String>> sendOtp(@RequestBody Map<String, String> req) {
+        try {
+            return otpService.sendOtp(req.get("email"), "REGISTER");
+        } catch (Exception e) {
+            return new Response<>(ResponseStatus.SERVER_ERROR, "Unexpected error: " + e.getMessage());
+        }
+    }
+
+    @PostMapping("/verify-otp")
+    public Response<Void> verifyOtp(@RequestBody Map<String, String> req) {
+        try {
+            return otpService.verifyOtp(req.get("sessionId"), req.get("otp"));
+        } catch (IllegalArgumentException ex) {
+            return new Response<>(ResponseStatus.BAD_REQUEST, ex.getMessage());
+        } catch (Exception e) {
+            return new Response<>(ResponseStatus.SERVER_ERROR, "Unexpected error: " + e.getMessage());
+        }
+    }
+
+    @PostMapping("/complete")
+    public Response<User> complete(@RequestBody RegisterRequest req) {
+        try {
+            User user = registrationService.completeRegistration(req);
+            return new Response<>(ResponseStatus.CREATED, "User registered successfully", user);
+        } catch (IllegalArgumentException ex) {
+            return new Response<>(ResponseStatus.BAD_REQUEST, ex.getMessage());
+        } catch (Exception e) {
+            return new Response<>(ResponseStatus.SERVER_ERROR, "Unexpected error: " + e.getMessage());
+        }
+    }
+}

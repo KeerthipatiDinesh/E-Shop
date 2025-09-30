@@ -1,0 +1,78 @@
+package com.authservice.service;
+
+import java.time.Duration;
+import java.util.Map;
+import java.util.Random;
+
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.stereotype.Service;
+
+import com.authservice.dto.Response;
+import com.authservice.dto.ResponseStatus;
+import com.authservice.repository.UserRepository;
+import com.authservice.util.SessionUtil;
+
+@Service
+public class EmailOtpService {
+
+    private final RedisTemplate<String, String> redis;
+    private final SmptService smptService;
+    private final SessionUtil sessionUtil;
+    private final UserRepository userRepository;
+
+    public EmailOtpService(RedisTemplate<String, String> redis, SmptService smptService,SessionUtil sessionUtil,UserRepository userRepository) {
+        this.redis = redis;
+        this.smptService = smptService;
+        this.sessionUtil = sessionUtil;
+        this.userRepository = userRepository;
+    }
+
+    public Response<Map<String, String>> sendOtp(String email, String type) {
+//    	if (userRepository.findByEmail(email).isPresent()) {
+//    	    throw new IllegalArgumentException("Email already registered. Please login.");
+//    	}
+
+        String otp = String.valueOf(new Random().nextInt(900000) + 100000);
+        String sessionId = sessionUtil.generateSessionId(email, type);
+
+        String key = "OTP_SESSION:" + sessionId;
+
+        redis.opsForHash().put(key, "email", email);
+        redis.opsForHash().put(key, "otp", otp);
+        redis.opsForHash().put(key, "status", "PENDING");
+        redis.opsForHash().put(key, "type", type);
+        redis.expire(key, Duration.ofMinutes(5)); // ⏱ OTP valid 5 min
+
+        smptService.sendOtp(email, otp);
+
+        return new Response<>(ResponseStatus.SUCCESS, "OTP sent successfully",
+                Map.of("sessionId", sessionId));
+    }
+
+    public Response<Void> verifyOtp(String sessionId, String otp) {
+        String key = "OTP_SESSION:" + sessionId;
+        String storedOtp = (String) redis.opsForHash().get(key, "otp");
+
+        if (storedOtp == null || !storedOtp.equals(otp)) {
+            throw new IllegalArgumentException("Invalid or expired OTP");
+        }
+
+        redis.opsForHash().put(key, "status", "VERIFIED");
+        redis.expire(key, Duration.ofMinutes(10));
+        
+//        redis.delete(key);
+        return new Response<>(ResponseStatus.SUCCESS, "OTP verified successfully");
+    }
+    
+    public String getVerifiedEmail(String sessionId) {
+        String key = "OTP_SESSION:" + sessionId;
+        String status = (String) redis.opsForHash().get(key, "status");
+        String email = (String) redis.opsForHash().get(key, "email");
+
+        if (status == null || !"VERIFIED".equals(status)) {
+            throw new IllegalArgumentException("Session expired or OTP not verified");
+        }
+        return email;
+    }
+}
+

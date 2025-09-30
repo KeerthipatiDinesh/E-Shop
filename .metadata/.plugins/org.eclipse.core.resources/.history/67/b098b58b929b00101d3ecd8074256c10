@@ -1,0 +1,42 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      default-filters:
+        - name: RequestRateLimiter
+          args:
+            redis-rate-limiter.replenishRate: 5   # 5 requests per second
+            redis-rate-limiter.burstCapacity: 10 # Allow burst of 10
+            key-resolver: "#{@userKeyResolver}"
+
+      routes:
+        - id: auth-service
+          uri: http://localhost:8081
+          predicates:
+            - Path=/auth/**
+        - id: order-service
+          uri: http://localhost:8082
+          predicates:
+            - Path=/orders/**
+        - id: product-service
+          uri: http://localhost:8083
+          predicates:
+            - Path=/products/**
+        - id: notification-service
+          uri: http://localhost:8084
+          predicates:
+            - Path=/notifications/**
+  data:
+    redis:
+      port: 6379
+      host: localhost
+jwt:
+  secret: MySuperSecureSecretKeyThatIs32CharsMin
+  access-token:
+    expiry-ms: 900000    # 15 minutes
+  refresh-token:
+    expiry-ms: 604800000 # 7 days

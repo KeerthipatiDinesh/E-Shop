@@ -1,0 +1,5 @@
+package com.userservice.client;
+
+public interface AuthClient {
+
+}

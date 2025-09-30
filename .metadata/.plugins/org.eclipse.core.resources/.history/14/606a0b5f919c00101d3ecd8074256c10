@@ -1,0 +1,72 @@
+package com.authservice.service;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Map;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.stereotype.Service;
+
+import com.authservice.dto.Response;
+import com.authservice.dto.ResponseStatus;
+import com.authservice.util.JwtUtil;
+
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+
+@Service
+public class SessionService {
+
+	@Value("${jwt.secret}")
+	private String jwtSecret;
+
+    private final RedisTemplate<String, String> redis;
+    private final JwtUtil jwtUtil;
+
+    public SessionService(RedisTemplate<String, String> redis, JwtUtil jwtUtil) {
+        this.redis = redis;
+        this.jwtUtil = jwtUtil;
+    }
+
+    public Response<Map<String, String>> refreshAccessToken(String refreshToken) {
+        if (refreshToken == null) {
+            throw new IllegalArgumentException("Refresh token required");
+        }
+
+        String sessionId = redis.opsForValue().get("REFRESH:" + refreshToken);
+        if (sessionId == null) {
+            throw new IllegalArgumentException("Invalid or expired refresh token");
+        }
+
+        String userId = redis.opsForValue().get("SESSION:" + sessionId);
+        if (userId == null) {
+            throw new IllegalArgumentException("Session expired, please login again");
+        }
+
+        // Generate a new access token (role can be skipped or re-fetched if needed)
+        String accessToken = jwtUtil.generateToken(userId, null);
+
+        return new Response<>(ResponseStatus.SUCCESS, "Access token refreshed",
+                Map.of("accessToken", accessToken,"sessionId",sessionId));
+    }
+
+    public void logout(String sessionId, String refreshToken, Long userId, String accessToken) {
+        if (sessionId != null) {
+            redis.delete("SESSION:" + sessionId);
+        }
+        if (refreshToken != null) {
+            redis.delete("REFRESH:" + refreshToken);
+        }
+        if (userId != null) {
+            redis.delete("userProfile:" + userId);
+        }
+        if (accessToken != null) {
+            // Blacklist token with TTL = remaining expiry (15 mins)
+            redis.opsForValue().set("BLACKLIST:" + accessToken, "true", Duration.ofMinutes(15));
+        }
+    }
+
+}
+

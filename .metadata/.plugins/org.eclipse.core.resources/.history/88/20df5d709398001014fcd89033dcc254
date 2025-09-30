@@ -1,0 +1,6 @@
+package com.Auth_Service.Entity;
+
+public enum Role {
+
+	USER, ADMIN
+}

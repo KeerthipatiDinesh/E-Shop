@@ -1,0 +1,5 @@
+package com.inventoryservice.entity;
+
+public class Inventory {
+
+}

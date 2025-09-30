@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<qualifiedTypeNameHistroy>
+    <fullyQualifiedTypeName name="com.Auth_Service.Entity.Role"/>
+    <fullyQualifiedTypeName name="com.Auth_Service.Entity.User"/>
+    <fullyQualifiedTypeName name="com.authservice.entity.Role"/>
+    <fullyQualifiedTypeName name="com.authservice.dto.Response"/>
+    <fullyQualifiedTypeName name="com.authservice.entity.User"/>
+    <fullyQualifiedTypeName name="com.authservice.dto.ResponseStatus"/>
+    <fullyQualifiedTypeName name="lombok.RequiredArgsConstructor"/>
+    <fullyQualifiedTypeName name="org.springframework.scheduling.annotation.EnableScheduling"/>
+    <fullyQualifiedTypeName name="jakarta.persistence.Table"/>
+    <fullyQualifiedTypeName name="jakarta.persistence.Id"/>
+    <fullyQualifiedTypeName name="org.hibernate.type.descriptor.converter.spi.JpaAttributeConverter"/>
+    <fullyQualifiedTypeName name="org.springframework.data.jpa.repository.JpaRepository"/>
+    <fullyQualifiedTypeName name="com.orderservice.entity.OrderItem"/>
+    <fullyQualifiedTypeName name="com.orderservice.repository.OrderItemRepository"/>
+    <fullyQualifiedTypeName name="java.util.regex.Pattern"/>
+    <fullyQualifiedTypeName name="com.inventoryservice.dto.Response"/>
+    <fullyQualifiedTypeName name="com.inventoryservice.dto.ResponseStatus"/>
+    <fullyQualifiedTypeName name="org.springframework.beans.factory.annotation.Value"/>
+</qualifiedTypeNameHistroy>

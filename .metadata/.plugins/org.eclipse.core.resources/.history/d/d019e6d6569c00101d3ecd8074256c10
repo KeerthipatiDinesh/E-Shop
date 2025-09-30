@@ -1,0 +1,58 @@
+package com.userservice.service;
+
+import com.userservice.client.ProductClient;
+import com.userservice.dto.ProductResponse;
+import com.userservice.dto.Response;
+import com.userservice.dto.ResponseStatus;
+import com.userservice.dto.WishlistItemResponse;
+import com.userservice.entity.Wishlist;
+import com.userservice.repository.WishlistRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class WishlistService {
+
+    private final WishlistRepository repo;
+    private final ProductClient productClient;
+
+    public Response<Void> addToWishlist(Long userId, Long productId) {
+        if (repo.existsByUserIdAndProductId(userId, productId)) {
+            return new Response<>(ResponseStatus.CONFLICT, "Already in wishlist");
+        }
+        repo.save(Wishlist.builder().userId(userId).productId(productId).build());
+        return new Response<>(ResponseStatus.CREATED, "Added to wishlist");
+    }
+
+    public Response<List<WishlistItemResponse>> getWishlist(Long userId) {
+        List<Wishlist> items = repo.findByUserId(userId);
+
+        List<WishlistItemResponse> products = items.stream().map(w -> {
+            ProductResponse p = productClient.getProductById(w.getProductId());
+
+            WishlistItemResponse res = new WishlistItemResponse();
+            res.setProductId(p.getId());
+            res.setName(p.getName());
+            res.setDescription(p.getDescription());
+            res.setPrice(p.getPrice());
+            res.setStock(p.getStock());
+            res.setImageUrl(p.getImageUrl());
+            res.setCategoryName(p.getCategoryName());
+            res.setAddedAt(w.getCreatedAt());
+            res.setAvailable(p.getStock() > 0);
+
+            return res;
+        }).collect(Collectors.toList());
+
+        return new Response<>(ResponseStatus.SUCCESS, "Wishlist fetched", products);
+    }
+
+    public Response<Void> removeFromWishlist(Long userId, Long productId) {
+        repo.deleteByUserIdAndProductId(userId, productId);
+        return new Response<>(ResponseStatus.SUCCESS, "Removed from wishlist");
+    }
+}

@@ -1,0 +1,46 @@
+package com.authservice.service;
+
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import kong.unirest.Unirest;
+import kong.unirest.HttpResponse;
+import kong.unirest.JsonNode;
+
+
+@Service
+public class MailjetService {
+
+    @Value("${mailjet.api-key}")
+    private String apiKey;
+
+    @Value("${mailjet.secret-key}")
+    private String secretKey;
+
+    @Value("${mailjet.from-email}")
+    private String fromEmail;
+
+    @Value("${mailjet.from-name}")
+    private String fromName;
+
+    public void sendOtp(String toEmail, String otp) {
+        try {
+            String body = "{ \"Messages\": [ { " +
+                    "\"From\": { \"Email\": \"" + fromEmail + "\", \"Name\": \"" + fromName + "\" }, " +
+                    "\"To\": [ { \"Email\": \"" + toEmail + "\" } ], " +
+                    "\"Subject\": \"Your OTP Code\", " +
+                    "\"TextPart\": \"Your OTP is: " + otp + "\" } ] }";
+
+            HttpResponse<JsonNode> response = Unirest.post("https://api.mailjet.com/v3.1/send")
+                    .basicAuth(apiKey, secretKey)
+                    .header("Content-Type", "application/json")
+                    .body(body)
+                    .asJson();
+
+            System.out.println("Mailjet Response: " + response.getBody());
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+}
+

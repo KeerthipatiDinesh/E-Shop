@@ -1,0 +1,215 @@
+package com.productservice.service;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.stereotype.Service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.productservice.dto.Response;
+import com.productservice.dto.ResponseStatus;
+import com.productservice.entity.Product;
+import com.productservice.repository.ProductRepository;
+
+import lombok.RequiredArgsConstructor;
+
+@Service
+@RequiredArgsConstructor
+public class ProductService {
+
+    private final ProductRepository repo;
+    private final RedisTemplate<String, String> redis;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    private static final String PRODUCT_KEY = "product:";
+    private static final String CATEGORY_KEY = "category:";
+    private static final String TRENDING_KEY = "trendingProducts";
+    private static final String FILTER_KEY = "filter:";
+
+
+    // Generic pagination + sorting
+    private PageRequest pageRequest(int page, int size, String sortBy, String order) {
+        Sort.Direction direction = "desc".equalsIgnoreCase(order) ? Sort.Direction.DESC : Sort.Direction.ASC;
+        return PageRequest.of(page, size, Sort.by(direction, sortBy));
+    }
+
+    // Get all products (paginated + sorted)
+    public Response<List<Product>> getAllProducts(int page, int size, String sortBy, String order) {
+        Page<Product> result = repo.findAll(pageRequest(page, size, sortBy, order));
+        return new Response<>(ResponseStatus.SUCCESS, "All products fetched", result.getContent());
+    }
+
+    // Get by ID (cache + track trending)
+    public Response<Product> getProductById(Long id) {
+        String key = PRODUCT_KEY + id;
+        try {
+            String cached = redis.opsForValue().get(key);
+            Product product;
+
+            if (cached != null) {
+                product = objectMapper.readValue(cached, Product.class);
+            } else {
+                product = repo.findById(id).orElse(null);
+                if (product == null) {
+                    return new Response<>(ResponseStatus.NOT_FOUND, "Product not found");
+                }
+                redis.opsForValue().set(key, objectMapper.writeValueAsString(product), Duration.ofMinutes(10));
+            }
+
+            // track view
+            redis.opsForZSet().incrementScore(TRENDING_KEY, String.valueOf(id), 1);
+
+            return new Response<>(ResponseStatus.SUCCESS, "Product fetched", product);
+
+        } catch (Exception e) {
+            return new Response<>(ResponseStatus.SERVER_ERROR, "Error fetching product: " + e.getMessage());
+        }
+    }
+
+    // Trending products
+    public Response<List<Product>> getTrendingProducts(int limit) {
+        try {
+            Set<String> topIds = redis.opsForZSet().reverseRange(TRENDING_KEY, 0, limit - 1);
+
+            if (topIds == null || topIds.isEmpty()) {
+                return new Response<>(ResponseStatus.SUCCESS, "No trending products yet", List.of());
+            }
+
+            List<Long> ids = topIds.stream().map(Long::valueOf).collect(Collectors.toList());
+            List<Product> products = repo.findAllById(ids);
+
+            // clean up stale IDs
+            Set<Long> existingIds = products.stream().map(Product::getId).collect(Collectors.toSet());
+            ids.forEach(id -> {
+                if (!existingIds.contains(id)) {
+                    redis.opsForZSet().remove(TRENDING_KEY, String.valueOf(id));
+                }
+            });
+
+            return new Response<>(ResponseStatus.SUCCESS, "Trending products", products);
+        } catch (Exception e) {
+            return new Response<>(ResponseStatus.SERVER_ERROR, "Error fetching trending: " + e.getMessage());
+        }
+    }
+
+    // Search with pagination + sorting
+    public Response<List<Product>> searchProducts(String query, int page, int size, String sortBy, String order) {
+        Page<Product> result = repo.findByNameContainingIgnoreCase(query, pageRequest(page, size, sortBy, order));
+        return new Response<>(ResponseStatus.SUCCESS, "Search results", result.getContent());
+    }
+
+    // Category filter with cache + pagination + sorting
+    public Response<List<Product>> getProductsByCategory(String category, int page, int size, String sortBy, String order) {
+        String key = CATEGORY_KEY + category.toLowerCase() + ":" + page + ":" + size + ":" + sortBy + ":" + order;
+        try {
+            String cached = redis.opsForValue().get(key);
+            if (cached != null) {
+                List<Product> products = objectMapper.readValue(
+                        cached, objectMapper.getTypeFactory().constructCollectionType(List.class, Product.class));
+                return new Response<>(ResponseStatus.SUCCESS, "Category products (cache)", products);
+            }
+            Page<Product> result = repo.findByCategory_NameIgnoreCase(category, pageRequest(page, size, sortBy, order));
+            List<Product> products = result.getContent();
+            redis.opsForValue().set(key, objectMapper.writeValueAsString(products), Duration.ofMinutes(10));
+            return new Response<>(ResponseStatus.SUCCESS, "Category products (db)", products);
+        } catch (Exception e) {
+            return new Response<>(ResponseStatus.SERVER_ERROR, "Error fetching category: " + e.getMessage());
+        }
+    }
+
+    // Admin: add
+    public Response<Product> addProduct(Product product) {
+        Product saved = repo.save(product);
+        return new Response<>(ResponseStatus.CREATED, "Product added", saved);
+    }
+
+    // Admin: update
+    public Response<Product> updateProduct(Long id, Product updated) {
+        return repo.findById(id).map(p -> {
+            p.setName(updated.getName());
+            p.setDescription(updated.getDescription());
+            p.setPrice(updated.getPrice());
+            p.setStock(updated.getStock());
+            p.setImageUrl(updated.getImageUrl());
+            p.setCategory(updated.getCategory());
+            Product saved = repo.save(p);
+
+            // invalidate caches
+            redis.delete(PRODUCT_KEY + id);
+            if (p.getCategory() != null) {
+                redis.delete(CATEGORY_KEY + p.getCategory().getName().toLowerCase());
+            }
+
+            // refresh trending
+            redis.opsForZSet().add(TRENDING_KEY, String.valueOf(id), 0);
+
+            return new Response<>(ResponseStatus.SUCCESS, "Product updated", saved);
+        }).orElse(new Response<>(ResponseStatus.NOT_FOUND, "Product not found"));
+    }
+
+    // Admin: delete
+    public Response<Void> deleteProduct(Long id) {
+        repo.deleteById(id);
+        redis.delete(PRODUCT_KEY + id);
+        redis.opsForZSet().remove(TRENDING_KEY, String.valueOf(id));
+        return new Response<>(ResponseStatus.SUCCESS, "Product deleted");
+    }
+    
+    // Multi-filter search with Redis cache
+    public Response<List<Product>> filterProducts(String category,
+                                                  Double minPrice,
+                                                  Double maxPrice,
+                                                  Boolean onlyAvailable,
+                                                  String keyword,
+                                                  int page,
+                                                  int size,
+                                                  String sortBy,
+                                                  String order) {
+        try {
+            // build cache key
+            String cacheKey = FILTER_KEY + (category != null ? category : "all")
+                    + ":" + (minPrice != null ? minPrice : "null")
+                    + ":" + (maxPrice != null ? maxPrice : "null")
+                    + ":" + (onlyAvailable != null ? onlyAvailable : "null")
+                    + ":" + (keyword != null ? keyword : "null")
+                    + ":" + page + ":" + size + ":" + sortBy + ":" + order;
+
+            // check cache
+            String cached = redis.opsForValue().get(cacheKey);
+            if (cached != null) {
+                List<Product> cachedProducts = objectMapper.readValue(
+                        cached, objectMapper.getTypeFactory().constructCollectionType(List.class, Product.class));
+                return new Response<>(ResponseStatus.SUCCESS, "Filtered products (cache)", cachedProducts);
+            }
+
+            // build pageable + spec
+            Sort.Direction direction = "desc".equalsIgnoreCase(order) ? Sort.Direction.DESC : Sort.Direction.ASC;
+            Pageable pageable = PageRequest.of(page, size, Sort.by(direction, sortBy));
+
+            Specification<Product> spec = Specification
+                    .where(ProductSpecification.hasCategory(category))
+                    .and(ProductSpecification.priceBetween(minPrice, maxPrice))
+                    .and(ProductSpecification.inStock(onlyAvailable))
+                    .and(ProductSpecification.nameContains(keyword));
+
+            Page<Product> result = repo.findAll(spec, pageable);
+            List<Product> products = result.getContent();
+
+            // store in Redis cache (10 min TTL)
+            redis.opsForValue().set(cacheKey, objectMapper.writeValueAsString(products), Duration.ofMinutes(10));
+
+            return new Response<>(ResponseStatus.SUCCESS, "Filtered products (db)", products);
+
+        } catch (Exception e) {
+            return new Response<>(ResponseStatus.SERVER_ERROR, "Error filtering products: " + e.getMessage());
+        }
+    }
+}

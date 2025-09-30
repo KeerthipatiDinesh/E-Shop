@@ -1,0 +1,39 @@
+package com.orderservice.kafka;
+
+import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.log;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.stereotype.Component;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import lombok.RequiredArgsConstructor;
+
+@Component
+@RequiredArgsConstructor
+public class OrderEventProducer {
+    private static final Logger log = LoggerFactory.getLogger(OrderEventProducer.class);
+
+    private final KafkaTemplate<String,String> kafkaTemplate;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @Value("${kafka.topic.orders-created:orders.created}")
+    private String ordersCreatedTopic;
+
+    public void publishOrderCreated(Object payload) {
+        try {
+            String json = objectMapper.writeValueAsString(payload);
+            log.debug("publishOrderCreated -> topic={} payload={}", ordersCreatedTopic, json);
+            kafkaTemplate.send(ordersCreatedTopic, json)
+                         .addCallback(success -> log.info("Published orders.created offset={}", success.getRecordMetadata().offset()),
+                                      ex -> log.error("Failed to publish orders.created", ex));
+        } catch (Exception ex) {
+            log.error("Failed to serialize order event", ex);
+            throw new RuntimeException(ex);
+        }
+    }
+}
+

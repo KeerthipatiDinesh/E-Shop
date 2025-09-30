@@ -1,0 +1,26 @@
+package com.authservice.dto;
+
+import org.springframework.web.bind.annotation.ResponseStatus;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+
+import lombok.Data;
+
+@Data
+@JsonInclude(JsonInclude.Include.NON_NULL)
+public class Response<T> {
+	private ResponseStatus status;
+    private String message;
+    private T data;
+    private long timestamp;
+    
+    public Response(ResponseStatus status, String message, T data) {
+        this.status = status;
+        this.message = message;
+        this.data = data;
+        this.timestamp = System.currentTimeMillis();
+    }
+    public Response(ResponseStatus status, String message) {
+        this(status, message, null);
+    }
+}

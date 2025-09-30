@@ -1,0 +1,71 @@
+package com.userservice.service;
+
+import java.util.Map;
+
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.stereotype.Service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.userservice.client.AuthClient;
+import com.userservice.dto.AuthUserResponse;
+import com.userservice.dto.Response;
+import com.userservice.dto.ResponseStatus;
+import com.userservice.entity.Address;
+import com.userservice.entity.UserProfile;
+import com.userservice.repository.AddressRepository;
+import com.userservice.repository.UserProfileRepository;
+
+import lombok.RequiredArgsConstructor;
+
+@Service
+@RequiredArgsConstructor
+public class UserProfileService {
+
+    private final UserProfileRepository profileRepo;
+    private final AddressRepository addressRepo;
+    private final AuthClient authClient;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @Cacheable(value = "userProfile", key = "#userId")
+    public Response<AuthUserResponse> getMergedProfile(Long userId) {
+        Map<String, Object> raw = authClient.getUserByIdRaw(userId);
+
+        // check if auth response was successful
+        Integer code = (Integer) raw.get("code");
+        if (code == null || code != 200) {
+            return new Response<>(ResponseStatus.NOT_FOUND, "User not found in AuthService");
+        }
+
+        // extract "data" and map to DTO
+        AuthUserResponse authData = objectMapper.convertValue(raw.get("data"), AuthUserResponse.class);
+
+        // enrich with profile fields from UserService DB
+        profileRepo.findById(userId).ifPresent(p -> {
+            authData.setEmail(authData.getEmail()); // already from Auth
+            // map extra fields if present
+            // p.getGender(), p.getDob(), etc. -> you can add them to AuthUserResponse if needed
+        });
+
+        // enrich with default address
+        Address def = addressRepo.findByUserIdAndDefaultAddressTrue(userId);
+        if (def != null) {
+            // You may extend AuthUserResponse with address fields if you want
+            // e.g., add city, state, pincode fields to AuthUserResponse and set them here
+        }
+
+        return new Response<>(ResponseStatus.SUCCESS, "User profile fetched", authData);
+    }
+
+    @CacheEvict(value = "userProfile", key = "#userId")
+    public Response<UserProfile> updateProfile(Long userId, UserProfile updates) {
+        UserProfile existing = profileRepo.findById(userId).orElse(new UserProfile());
+        existing.setUserId(userId);
+        existing.setDob(updates.getDob());
+        existing.setGender(updates.getGender());
+        existing.setPreferences(updates.getPreferences());
+        profileRepo.save(existing);
+
+        return new Response<>(ResponseStatus.SUCCESS, "Profile updated", existing);
+    }
+}

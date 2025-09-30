@@ -1,0 +1,55 @@
+server:
+  port: 8081
+
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/E_Commerce_db
+    username: postgres
+    password: root
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+
+
+  data:
+    redis:
+      host: localhost
+      port: 6379
+
+  mail:
+    host: smtp.gmail.com
+    port: 587
+    username: tishine8920@gmail.com   # your Gmail address
+    password: sdqn twym qgok uuoh     # the 16-char app password (no spaces)
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
+jwt:
+  secret: EdazL1ToYoV1pmkuvgagSVOECz6AOPOtNxo7z+RVPinBVkEEfVoAwr5yIkU2LU2i
+  access-token:
+    expiry-ms: 900000       # 15 minutes
+  refresh-token:
+    expiry-ms: 604800000    # 7 days
+
+app:
+  session:
+    expiry-ms: 15m # Spring Duration supported (15m)
+  internal-secret: mySuperSecretKey123
+
+logging:
+  level:
+    root: INFO
+    com.authservice: DEBUG   # logs all classes in your service package
+    org.springframework: INFO
+
+#mailjet:
+#  api-key: d9658561f3deed63a173c729f128be3f
+#  secret-key: 2163a6c4845c339c0a5c4f2382e46cc0
+#  from-email: tishine8920@gmail.com
+#  from-name: E-Shop		

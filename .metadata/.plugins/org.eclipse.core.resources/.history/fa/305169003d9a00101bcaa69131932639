@@ -1,0 +1,24 @@
+package com.Api_Gateway.Web;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+
+import lombok.Data;
+
+@Data
+@JsonInclude(JsonInclude.Include.NON_NULL)
+public class Response<T> {
+    private ResponseStatus status;
+    private String message;
+    private T data;
+    private long timestamp;
+
+    public Response(ResponseStatus status, String message, T data) {
+        this.status = status;
+        this.message = message;
+        this.data = data;
+        this.timestamp = System.currentTimeMillis();
+    }
+
+    // Getters & Setters
+}
+

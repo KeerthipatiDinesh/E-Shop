@@ -1,0 +1,57 @@
+package com.authservice.service;
+
+import java.util.Map;
+import java.util.Optional;
+
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+
+import com.authservice.dto.Response;
+import com.authservice.dto.ResponseStatus;
+import com.authservice.entity.User;
+import com.authservice.repository.UserRepository;
+
+import lombok.RequiredArgsConstructor;
+
+@Service
+@RequiredArgsConstructor
+public class ForgotPasswordService {
+
+    private final UserRepository userRepository;
+    private final RedisTemplate<String, String> redis;
+    private final PasswordEncoder encoder;
+    private final EmailOtpService emailOtpService;
+
+    public Response<Map<String, String>> sendResetOtp(String email) {
+        Optional<User> userOpt = userRepository.findByEmail(email);
+        if (userOpt.isEmpty()) {
+            return new Response<>(ResponseStatus.NOT_FOUND, "No account with this email");
+        }
+        return emailOtpService.resetOtp(email, "RESET_PASSWORD");
+    }
+
+    public Response<Void> verifyOtpAndResetPassword(String sessionId, String otp, String newPassword) {
+        String key = "OTP_SESSION:" + sessionId;
+        String storedOtp = (String) redis.opsForHash().get(key, "otp");
+        String email = (String) redis.opsForHash().get(key, "email");
+        String purpose = (String) redis.opsForHash().get(key, "purpose");
+
+        if (storedOtp == null || !storedOtp.equals(otp)) {
+            return new Response<>(ResponseStatus.BAD_REQUEST, "Invalid OTP");
+        }
+
+        if (!"RESET_PASSWORD".equals(purpose)) {
+            return new Response<>(ResponseStatus.FORBIDDEN, "OTP not valid for password reset");
+        }
+
+        User user = userRepository.findByEmail(email).orElseThrow();
+        user.setPassword(encoder.encode(newPassword));
+        userRepository.save(user);
+
+        redis.delete(key);
+
+        return new Response<>(ResponseStatus.SUCCESS, "Password reset successful");
+    }
+}
+

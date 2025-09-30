@@ -1,0 +1,45 @@
+server:
+  port: 8086
+
+spring:
+  application:
+    name: payment-service
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/E_Commerce_db
+    username: postgres
+    password: root
+    driver-class-name: org.postgresql.Driver
+# If payment service calls external providers, configure keys here (example commented)
+# payment:
+#   provider:
+#     api-key: "<your-api-key>"
+app:
+  internal-secret: mySuperSecretKey123
+
+feign:
+  client:
+    config:
+      default:
+        connectTimeout: 5000
+        readTimeout: 10000
+
+  kafka:
+    bootstrap-servers: ${kafka.bootstrap-servers}
+    consumer:
+      group-id: payment-service-group
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    listener:
+      ack-mode: manual
+
+kafka:
+  bootstrap-servers: 172.20.107.129:9092
+  topic:
+    orders-created: orders.created
+logging:
+  level:
+    root: INFO
+    com.yourcompany.paymentservice: DEBUG
