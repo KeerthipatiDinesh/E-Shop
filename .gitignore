@@ -1,0 +1,32 @@
+# Eclipse files
+.metadata/
+*.log
+*.tmp
+*.bak
+*.swp
+*.class
+
+# Project-specific Eclipse folders
+**/.settings/
+**/.classpath
+**/.project
+
+# Maven/Gradle
+target/
+bin/
+build/
+!.mvn/wrapper/maven-wrapper.jar
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IntelliJ (if ever used)
+*.iml
+.idea/
+
+# Logs
+*.log
+
+# Eclipse workspace history
+**/.history/

@@ -1,5 +1,0 @@
-package com.orderservice.feign;
-
-public class FeignConfig {
-
-}

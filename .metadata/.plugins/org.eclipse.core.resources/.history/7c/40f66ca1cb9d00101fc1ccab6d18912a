@@ -1,5 +1,0 @@
-package com.inventoryservice.dto;
-
-public class ReserveRequest {
-
-}

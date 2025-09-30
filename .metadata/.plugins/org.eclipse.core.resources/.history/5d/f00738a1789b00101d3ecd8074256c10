@@ -1,5 +1,0 @@
-package com.userservice.dto.entity;
-
-public class Address {
-
-}

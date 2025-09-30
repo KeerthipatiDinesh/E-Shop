@@ -1,5 +1,0 @@
-package com.orderservice.config;
-
-public class KafkaConfig {
-
-}
